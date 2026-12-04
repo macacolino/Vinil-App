@@ -13,7 +13,23 @@ forma simples quando fizer sentido.
   Play Store, deploy automático a cada merge.
 - **Offline-first**: dados ficam no IndexedDB do navegador (Dexie). O app
   funciona sem internet e enfileira mudanças para sincronizar quando conectar.
-- **Backend (fase 2)**: Supabase (Postgres). Escolhido em vez de Firebase por
+- **Nuvem atual: Firebase** (dez/2026), no plano grátis Spark, que não pausa
+  por inatividade. O Supabase grátis pausou o projeto várias vezes mesmo com
+  robô de keep-alive (o GitHub roda cron de hora em hora só 1 a 3 vezes por
+  dia e desliga agendamentos após 60 dias sem commit). `src/lib/cloud.ts`
+  escolhe a nuvem: Firebase se `src/lib/firebaseConfig.ts` (config web,
+  PÚBLICA por design, fica no código) estiver preenchido, senão Supabase; o
+  SDK é carregado sob demanda (`cloudFirebase.ts`, `cloudSupabase.ts`).
+  Firestore: `users/{uid}/{artists|albums|copies|settings|tombstones}/{uid
+  codificado}` com `synced_at` = `serverTimestamp()`; regras em
+  `firestore.rules` (cada um só lê/grava o próprio `users/{uid}`). Troca de
+  nuvem: `migrateToProvider` (sync.ts) compara `sync.provider` com
+  `cloudProviderId` e, se mudou, marca tudo como dirty (menos seed intocado)
+  e zera o cursor, para o aparelho reenviar tudo à nuvem nova. Testado com o
+  emulador oficial (firebase-tools, Auth 9099 + Firestore 8080, build com
+  `VITE_FIREBASE_CONFIG` e `VITE_FIREBASE_EMULATOR=1`): migração, dois
+  aparelhos, exclusão e isolamento entre contas (403).
+- **Backend anterior (fase 2)**: Supabase (Postgres). Escolhido em vez de Firebase por
   ser SQL, mais fácil de entender e consultar; uso pessoal, conflitos de sync
   são raros. As chaves ficam em `.env` localmente e em *secrets* do GitHub
   Actions para o build do Pages (`VITE_SUPABASE_URL`,

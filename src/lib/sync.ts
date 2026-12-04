@@ -1,16 +1,17 @@
 /**
- * Sincronização com a nuvem (Supabase), no estilo "último a gravar ganha"
+ * Sincronização com a nuvem (Firebase; antes Supabase), no estilo "último a gravar ganha"
  * (metadados pelo updatedAt; campos do usuário pelo userUpdatedAt):
- *  1. baixa o que mudou no servidor desde a última vez e aplica localmente;
- *  2. envia o que mudou aqui (dirty = 1) e as exclusões (tombstones)
- *     quando for mais novo que a cópia local.
+ *  1. baixa o que mudou no servidor desde a última vez e aplica localmente
+ *     quando for mais novo que a cópia local;
+ *  2. envia o que mudou aqui (dirty = 1) e as exclusões (tombstones).
  * Roda ao entrar, ao voltar a ficar online, alguns segundos depois de cada
  * alteração local e pelo botão "Sincronizar agora".
  */
 import { useSyncExternalStore } from 'react'
 import { db, metaTransaction, onLocalChange, syncTransaction } from '../db/db'
 import type { Album, Artist, Copy, Setting, SyncTable } from '../db/types'
-import { getCloud, type CloudProvider, type CloudRow, type CloudUser } from './cloud'
+import { SEED_TIMESTAMP } from '../seed/seed'
+import { cloudProviderId, getCloud, type CloudProvider, type CloudRow, type CloudUser } from './cloud'
 
 export type SyncState = 'idle' | 'syncing' | 'ok' | 'error' | 'offline'
 
@@ -25,7 +26,34 @@ export interface SyncStatus {
 
 const LAST_PULL_KEY = 'sync.lastPullAt'
 const LAST_SYNC_KEY = 'sync.lastSyncAt'
-const LOCAL_ONLY_KEYS = new Set([LAST_PULL_KEY, LAST_SYNC_KEY])
+/** Nuvem com que este aparelho sincronizou por último (ver migrateToProvider). */
+const PROVIDER_KEY = 'sync.provider'
+const LOCAL_ONLY_KEYS = new Set([LAST_PULL_KEY, LAST_SYNC_KEY, PROVIDER_KEY])
+
+/**
+ * Troca de nuvem (Supabase → Firebase): a nuvem nova começa vazia, então este
+ * aparelho reenvia tudo o que tem (marca como dirty, sem mexer em updatedAt
+ * nem userUpdatedAt) e baixa tudo de novo. Os dados pré-carregados que nunca
+ * foram mexidos ficam de fora, como sempre. Aparelhos antigos sem a marca e
+ * ainda no Supabase só recebem a marca, sem reenviar nada.
+ */
+async function migrateToProvider() {
+  if (!cloudProviderId) return
+  const stored = (await db.settings.get(PROVIDER_KEY))?.value
+  if (stored === cloudProviderId) return
+  const legacySupabase = stored === undefined && cloudProviderId.startsWith('supabase:')
+  await syncTransaction([db.artists, db.albums, db.copies, db.settings], async () => {
+    if (!legacySupabase) {
+      const touched = (r: { updatedAt?: number }) => r.updatedAt !== SEED_TIMESTAMP
+      await db.artists.filter(touched).modify({ dirty: 1 })
+      await db.albums.filter(touched).modify({ dirty: 1 })
+      await db.copies.toCollection().modify({ dirty: 1 })
+      await db.settings.filter((s) => !s.key.startsWith('sync.')).modify({ dirty: 1 })
+      await db.settings.delete(LAST_PULL_KEY)
+    }
+    await db.settings.put({ key: PROVIDER_KEY, value: cloudProviderId, dirty: 0 })
+  })
+}
 
 let status: SyncStatus = { user: null, ready: false, state: 'idle' }
 const listeners = new Set<() => void>()
@@ -54,7 +82,7 @@ export function useSyncStatus(): SyncStatus {
 export async function startSync() {
   if (started) return
   started = true
-  const cloud = getCloud()
+  const cloud = await getCloud()
   if (!cloud) {
     set({ ready: true })
     return
@@ -81,7 +109,7 @@ export function scheduleSync(delayMs = 4000) {
 }
 
 export async function signIn(email: string, password: string) {
-  const cloud = getCloud()
+  const cloud = await getCloud()
   if (!cloud) throw new Error('Nuvem não configurada.')
   await cloud.signIn(email, password)
   const user = await cloud.getUser()
@@ -90,7 +118,7 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signUp(email: string, password: string) {
-  const cloud = getCloud()
+  const cloud = await getCloud()
   if (!cloud) throw new Error('Nuvem não configurada.')
   const result = await cloud.signUp(email, password)
   if (!result.needsConfirmation) {
@@ -101,7 +129,7 @@ export async function signUp(email: string, password: string) {
 }
 
 export async function signOut() {
-  const cloud = getCloud()
+  const cloud = await getCloud()
   await cloud?.signOut()
   // Ao sair, a próxima conta que entrar precisa baixar tudo de novo.
   await syncTransaction([db.settings], async () => {
@@ -346,7 +374,7 @@ export async function repairOwnership(): Promise<number> {
 
 /** Sincroniza agora (envia e depois baixa). Se já estiver rodando, repete ao terminar. */
 export async function syncNow(): Promise<void> {
-  const cloud = getCloud()
+  const cloud = await getCloud()
   if (!cloud || !status.user) return
   if (syncing) {
     again = true
@@ -360,6 +388,7 @@ export async function syncNow(): Promise<void> {
   clearTimeout(timer)
   set({ state: 'syncing', error: undefined })
   try {
+    await migrateToProvider()
     // Primeiro baixa, depois envia: assim uma linha mesclada (metadados da
     // nuvem + alteração do usuário local) sobe já nesta rodada, e um push
     // nunca atropela na nuvem uma alteração que ainda não tínhamos visto.

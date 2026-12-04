@@ -63,7 +63,7 @@ export async function wipeAll() {
       ...tombstones('settings', settings.filter((s) => !s.key.startsWith('sync.')).map((s) => s.key)),
     ])
     await Promise.all([db.artists.clear(), db.albums.clear(), db.copies.clear()])
-    await db.settings.where('key').noneOf(['sync.lastPullAt', 'sync.lastSyncAt']).delete()
+    await db.settings.where('key').noneOf(['sync.lastPullAt', 'sync.lastSyncAt', 'sync.provider']).delete()
   })
 }
 

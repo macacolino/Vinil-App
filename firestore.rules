@@ -1,0 +1,11 @@
+// Regras do Firestore do Vinil. Cole no Console do Firebase:
+// Firestore Database > Regras > colar tudo > Publicar.
+// Cada pessoa só lê e grava dentro de users/<o próprio id>; o resto é negado.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

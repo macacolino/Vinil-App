@@ -9,4 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_TEST_HOOKS?: string
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
+  /** Só testes: configuração do Firebase em JSON e uso do emulador local. */
+  readonly VITE_FIREBASE_CONFIG?: string
+  readonly VITE_FIREBASE_EMULATOR?: string
 }
