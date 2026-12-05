@@ -93,6 +93,15 @@ export const cloudProviderId: string | null =
 /** true quando o build tem alguma nuvem configurada. */
 export const cloudConfigured = cloudKind !== null
 
+/** O build ainda tem as chaves do Supabase antigo: dá para recuperar a coleção de lá. */
+export const legacySupabaseAvailable = cloudKind === 'firebase' && supabaseConfigured
+
+/** Cliente do Supabase antigo, só para a recuperação (não é a nuvem ativa). */
+export async function createLegacySupabase(): Promise<CloudProvider> {
+  const { createSupabaseProvider } = await import('./cloudSupabase')
+  return createSupabaseProvider(url!, anonKey!)
+}
+
 let provider: CloudProvider | null = null
 let loading: Promise<CloudProvider | null> | null = null
 

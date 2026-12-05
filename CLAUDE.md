@@ -29,6 +29,20 @@ forma simples quando fizer sentido.
   emulador oficial (firebase-tools, Auth 9099 + Firestore 8080, build com
   `VITE_FIREBASE_CONFIG` e `VITE_FIREBASE_EMULATOR=1`): migração, dois
   aparelhos, exclusão e isolamento entre contas (403).
+  INCIDENTE na troca (05/12/2026): o usuário perdeu as marcas "tenho"/"quero".
+  Causa: álbuns marcados antes de set/2026 não têm `userUpdatedAt`; na
+  migração, o aparelho desatualizado (tudo "não tenho", mas com `updatedAt`
+  mais novo por causa da tarefa de preços) subiu primeiro e venceu o outro.
+  Correção em `applyRow`: no empate sem carimbo dos dois lados, "tenho"/
+  "quero" não perde para "não tenho" (nos dois sentidos). Recuperação:
+  `lib/recover.ts` + card "Recuperar coleção da nuvem antiga" nas
+  Configurações (`components/RecoverCard.tsx`): entra no Supabase com a conta
+  antiga e só ACRESCENTA (artistas/álbuns/cópias que faltam, marca perdida,
+  notas, edições, preço/raridade manuais); respeita lápides e mudanças feitas
+  depois (userUpdatedAt local mais novo). Reproduzido e validado no emulador
+  (scratchpad e2e21: a versão antiga perde 5 de 5 marcas; a nova, nenhuma).
+  NÃO apagar o projeto Supabase nem o keep-alive antes de o usuário confirmar
+  a coleção recuperada.
 - **Backend anterior (fase 2)**: Supabase (Postgres). Escolhido em vez de Firebase por
   ser SQL, mais fácil de entender e consultar; uso pessoal, conflitos de sync
   são raros. As chaves ficam em `.env` localmente e em *secrets* do GitHub

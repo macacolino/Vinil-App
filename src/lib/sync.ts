@@ -342,15 +342,32 @@ async function applyRow<T extends LocalRow>(
   const remoteUser = (row.data.userUpdatedAt as number | undefined) ?? 0
   if (local.updatedAt >= row.updated_at) {
     // Metadados locais mais novos. Só há o que fazer se a nuvem trouxer uma
-    // alteração do usuário mais recente (feita no outro aparelho).
-    if (!hasUserFields || remoteUser <= localUser) return
+    // alteração do usuário mais recente (feita no outro aparelho), ou, no
+    // empate sem carimbo, um "tenho"/"quero" contra um "não tenho" local.
+    const legacyTieRemote =
+      table.name === 'albums' &&
+      localUser === 0 &&
+      remoteUser === 0 &&
+      (local as unknown as Album).status === 'none' &&
+      (row.data as unknown as Album).status !== 'none'
+    if (!hasUserFields || (remoteUser <= localUser && !legacyTieRemote)) return
     const merged = { ...local, dirty: 1 } as T
     copyUserFields(table.name, row.data, merged as unknown as Record<string, unknown>)
     await table.put(merged)
     return
   }
   remote.id = local.id
-  if (hasUserFields && localUser > remoteUser) {
+  // Empate sem carimbo dos dois lados (registros de antes de set/2026, sem
+  // userUpdatedAt): não dá para saber quem mexeu por último, então o lado que
+  // diz "tenho"/"quero" não perde para um "não tenho". Foi o que apagou a
+  // coleção na troca Supabase → Firebase (dez/2026).
+  const legacyTie =
+    table.name === 'albums' &&
+    localUser === 0 &&
+    remoteUser === 0 &&
+    (local as unknown as Album).status !== 'none' &&
+    (row.data as unknown as Album).status === 'none'
+  if (hasUserFields && (localUser > remoteUser || legacyTie)) {
     // Nuvem com metadados mais novos, mas o usuário mexeu aqui depois: mantém
     // o que ele fez por cima dos metadados novos e devolve à nuvem.
     copyUserFields(table.name, local as unknown as Record<string, unknown>, remote as unknown as Record<string, unknown>)
@@ -423,12 +440,13 @@ declare global {
       decodeImage?: (url: string) => Promise<string | null>
       metaTransaction?: typeof metaTransaction
       repairOwnership?: typeof repairOwnership
+      recoverFrom?: (p: CloudProvider) => Promise<unknown>
     }
   }
 }
 if (import.meta.env.VITE_TEST_HOOKS === '1') {
-  Promise.all([import('./cloud'), import('./pricing'), import('./barcode'), import('../components/BarcodeScanner')]).then(
-    ([{ setCloudProvider }, pricing, barcode, scanner]) => {
+  Promise.all([import('./cloud'), import('./pricing'), import('./barcode'), import('../components/BarcodeScanner'), import('./recover')]).then(
+    ([{ setCloudProvider }, pricing, barcode, scanner, recover]) => {
       window.__vinil = {
         setCloudProvider,
         syncNow,
@@ -439,6 +457,7 @@ if (import.meta.env.VITE_TEST_HOOKS === '1') {
         decodeImage: scanner.decodeImage,
         metaTransaction,
         repairOwnership,
+        recoverFrom: recover.recoverFrom,
       }
     },
   )
