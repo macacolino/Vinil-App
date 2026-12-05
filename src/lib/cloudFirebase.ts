@@ -80,6 +80,8 @@ export function traduzFirebase(err: unknown): Error {
     'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
     'auth/too-many-requests': 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
     'auth/network-request-failed': 'Sem conexão com a nuvem.',
+    'auth/configuration-not-found': 'O login por e-mail ainda não foi ativado no Firebase (Authentication > Método de login).',
+    'auth/operation-not-allowed': 'O login por e-mail e senha está desligado no Firebase (Authentication > Método de login).',
     'permission-denied': 'A nuvem recusou o acesso (regras do Firestore).',
     unavailable: 'Sem conexão com a nuvem.',
   }
