@@ -5,7 +5,6 @@ import { downloadJson, exportBackup, importBackup, isBackup } from '../lib/backu
 import { parseMoney } from '../lib/format'
 import { restoreIronMaiden } from '../seed/seed'
 import { AccountCard } from '../components/AccountCard'
-import { RecoverCard } from '../components/RecoverCard'
 import { wipeAll } from '../db/ops'
 
 export function SettingsPage() {
@@ -93,7 +92,6 @@ export function SettingsPage() {
       {msg && <div className={`notice${msg.ok ? ' ok' : ''}`}>{msg.text}</div>}
 
       <AccountCard />
-      <RecoverCard />
 
       <div className="card">
         <h2>Cotação do dólar</h2>

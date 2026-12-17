@@ -31,26 +31,22 @@ const PROVIDER_KEY = 'sync.provider'
 const LOCAL_ONLY_KEYS = new Set([LAST_PULL_KEY, LAST_SYNC_KEY, PROVIDER_KEY])
 
 /**
- * Troca de nuvem (Supabase → Firebase): a nuvem nova começa vazia, então este
- * aparelho reenvia tudo o que tem (marca como dirty, sem mexer em updatedAt
- * nem userUpdatedAt) e baixa tudo de novo. Os dados pré-carregados que nunca
- * foram mexidos ficam de fora, como sempre. Aparelhos antigos sem a marca e
- * ainda no Supabase só recebem a marca, sem reenviar nada.
+ * Troca de nuvem (foi usada na troca Supabase → Firebase, dez/2026): a nuvem
+ * nova começa vazia, então este aparelho reenvia tudo o que tem (marca como
+ * dirty, sem mexer em updatedAt nem userUpdatedAt) e baixa tudo de novo. Os
+ * dados pré-carregados que nunca foram mexidos ficam de fora, como sempre.
  */
 async function migrateToProvider() {
   if (!cloudProviderId) return
   const stored = (await db.settings.get(PROVIDER_KEY))?.value
   if (stored === cloudProviderId) return
-  const legacySupabase = stored === undefined && cloudProviderId.startsWith('supabase:')
   await syncTransaction([db.artists, db.albums, db.copies, db.settings], async () => {
-    if (!legacySupabase) {
-      const touched = (r: { updatedAt?: number }) => r.updatedAt !== SEED_TIMESTAMP
-      await db.artists.filter(touched).modify({ dirty: 1 })
-      await db.albums.filter(touched).modify({ dirty: 1 })
-      await db.copies.toCollection().modify({ dirty: 1 })
-      await db.settings.filter((s) => !s.key.startsWith('sync.')).modify({ dirty: 1 })
-      await db.settings.delete(LAST_PULL_KEY)
-    }
+    const touched = (r: { updatedAt?: number }) => r.updatedAt !== SEED_TIMESTAMP
+    await db.artists.filter(touched).modify({ dirty: 1 })
+    await db.albums.filter(touched).modify({ dirty: 1 })
+    await db.copies.toCollection().modify({ dirty: 1 })
+    await db.settings.filter((s) => !s.key.startsWith('sync.')).modify({ dirty: 1 })
+    await db.settings.delete(LAST_PULL_KEY)
     await db.settings.put({ key: PROVIDER_KEY, value: cloudProviderId, dirty: 0 })
   })
 }
@@ -427,7 +423,7 @@ export async function syncNow(): Promise<void> {
   }
 }
 
-// Ganchos para os testes automatizados trocarem o Supabase por um provedor falso.
+// Ganchos para os testes automatizados trocarem a nuvem por um provedor falso.
 declare global {
   interface Window {
     __vinil?: {
@@ -440,13 +436,12 @@ declare global {
       decodeImage?: (url: string) => Promise<string | null>
       metaTransaction?: typeof metaTransaction
       repairOwnership?: typeof repairOwnership
-      recoverFrom?: (p: CloudProvider) => Promise<unknown>
     }
   }
 }
 if (import.meta.env.VITE_TEST_HOOKS === '1') {
-  Promise.all([import('./cloud'), import('./pricing'), import('./barcode'), import('../components/BarcodeScanner'), import('./recover')]).then(
-    ([{ setCloudProvider }, pricing, barcode, scanner, recover]) => {
+  Promise.all([import('./cloud'), import('./pricing'), import('./barcode'), import('../components/BarcodeScanner')]).then(
+    ([{ setCloudProvider }, pricing, barcode, scanner]) => {
       window.__vinil = {
         setCloudProvider,
         syncNow,
@@ -457,7 +452,6 @@ if (import.meta.env.VITE_TEST_HOOKS === '1') {
         decodeImage: scanner.decodeImage,
         metaTransaction,
         repairOwnership,
-        recoverFrom: recover.recoverFrom,
       }
     },
   )

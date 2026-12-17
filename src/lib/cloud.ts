@@ -1,7 +1,7 @@
 /**
  * Camada de acesso à nuvem. A interface CloudProvider isola o resto do app
- * do provedor (Firebase; o Supabase fica de reserva) e permite um provedor
- * falso nos testes. O SDK do provedor só é baixado quando a nuvem é usada.
+ * do provedor (Firebase) e permite um provedor falso nos testes. O SDK só é
+ * baixado quando a nuvem é usada.
  */
 import type { FirebaseOptions } from 'firebase/app'
 import type { SyncTable } from '../db/types'
@@ -42,29 +42,6 @@ export interface CloudProvider {
   fetchTombstonesSince(sinceIso: string): Promise<CloudTombstone[]>
 }
 
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-const url = resolveUrl(import.meta.env.VITE_SUPABASE_URL as string | undefined, anonKey)
-
-/**
- * Endereço do projeto. Se a variável estiver vazia ou errada (por exemplo,
- * com a URL do site), deduz a partir da chave anon: ela é um JWT cujo campo
- * "ref" é o identificador do projeto, e o endereço é sempre
- * https://<ref>.supabase.co.
- */
-export function resolveUrl(configured: string | undefined, key: string | undefined): string | undefined {
-  const c = configured?.trim().replace(/\/(rest\/v1)?\/?$/, '')
-  if (c && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(c)) return c
-  if (!key) return c || undefined
-  try {
-    const payload = key.split('.')[1]
-    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
-    if (typeof json.ref === 'string' && /^[a-z0-9]+$/.test(json.ref)) return `https://${json.ref}.supabase.co`
-  } catch {
-    /* chave em formato inesperado: fica com o que foi configurado */
-  }
-  return c || undefined
-}
-
 function firebaseConfig(): FirebaseOptions | null {
   const raw = import.meta.env.VITE_FIREBASE_CONFIG as string | undefined
   if (raw) {
@@ -78,29 +55,18 @@ function firebaseConfig(): FirebaseOptions | null {
 }
 
 const fbConfig = firebaseConfig()
-const supabaseConfigured = !!(url && anonKey)
 
-/** Qual nuvem este build usa. O Firebase tem prioridade sobre o Supabase. */
-export const cloudKind: 'firebase' | 'supabase' | null = fbConfig?.projectId ? 'firebase' : supabaseConfigured ? 'supabase' : null
+/** Qual nuvem este build usa (só existe o Firebase desde dez/2026). */
+export const cloudKind: 'firebase' | null = fbConfig?.projectId ? 'firebase' : null
 
 /**
  * Identifica a nuvem (tipo + projeto). Quando muda, a sincronização reenvia
  * tudo o que está no aparelho para a nuvem nova (ver migrateToProvider em sync.ts).
  */
-export const cloudProviderId: string | null =
-  cloudKind === 'firebase' ? `firebase:${fbConfig!.projectId}` : cloudKind === 'supabase' ? `supabase:${url}` : null
+export const cloudProviderId: string | null = cloudKind === 'firebase' ? `firebase:${fbConfig!.projectId}` : null
 
 /** true quando o build tem alguma nuvem configurada. */
 export const cloudConfigured = cloudKind !== null
-
-/** O build ainda tem as chaves do Supabase antigo: dá para recuperar a coleção de lá. */
-export const legacySupabaseAvailable = cloudKind === 'firebase' && supabaseConfigured
-
-/** Cliente do Supabase antigo, só para a recuperação (não é a nuvem ativa). */
-export async function createLegacySupabase(): Promise<CloudProvider> {
-  const { createSupabaseProvider } = await import('./cloudSupabase')
-  return createSupabaseProvider(url!, anonKey!)
-}
 
 let provider: CloudProvider | null = null
 let loading: Promise<CloudProvider | null> | null = null
@@ -111,13 +77,8 @@ export function getCloud(): Promise<CloudProvider | null> {
   if (loading) return loading
   if (!cloudKind) return Promise.resolve(null)
   loading = (async () => {
-    if (cloudKind === 'firebase') {
-      const { FirebaseProvider } = await import('./cloudFirebase')
-      provider = new FirebaseProvider(fbConfig!, import.meta.env.VITE_FIREBASE_EMULATOR === '1')
-    } else {
-      const { createSupabaseProvider } = await import('./cloudSupabase')
-      provider = createSupabaseProvider(url!, anonKey!)
-    }
+    const { FirebaseProvider } = await import('./cloudFirebase')
+    provider = new FirebaseProvider(fbConfig!, import.meta.env.VITE_FIREBASE_EMULATOR === '1')
     return provider
   })()
   return loading

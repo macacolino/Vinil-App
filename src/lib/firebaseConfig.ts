@@ -4,8 +4,8 @@
  * identificam o projeto, e quem protege os dados são as regras do Firestore
  * (firestore.rules) e o login. Por isso ficam no código, e não em secrets.
  *
- * Com esta configuração preenchida, o app usa o Firebase (o Supabase vira
- * reserva). Em builds de teste, VITE_FIREBASE_CONFIG (JSON) tem prioridade.
+ * Sem esta configuração o app funciona só no aparelho, sem login.
+ * Em builds de teste, VITE_FIREBASE_CONFIG (JSON) tem prioridade.
  */
 import type { FirebaseOptions } from 'firebase/app'
 

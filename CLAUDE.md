@@ -17,9 +17,9 @@ forma simples quando fizer sentido.
   por inatividade. O Supabase grátis pausou o projeto várias vezes mesmo com
   robô de keep-alive (o GitHub roda cron de hora em hora só 1 a 3 vezes por
   dia e desliga agendamentos após 60 dias sem commit). `src/lib/cloud.ts`
-  escolhe a nuvem: Firebase se `src/lib/firebaseConfig.ts` (config web,
-  PÚBLICA por design, fica no código) estiver preenchido, senão Supabase; o
-  SDK é carregado sob demanda (`cloudFirebase.ts`, `cloudSupabase.ts`).
+  usa o Firebase quando `src/lib/firebaseConfig.ts` (config web, PÚBLICA por
+  design, fica no código; projeto `vinil-5e91a`) está preenchido; o SDK é
+  carregado sob demanda (`cloudFirebase.ts`).
   Firestore: `users/{uid}/{artists|albums|copies|settings|tombstones}/{uid
   codificado}` com `synced_at` = `serverTimestamp()`; regras em
   `firestore.rules` (cada um só lê/grava o próprio `users/{uid}`). Troca de
@@ -41,9 +41,11 @@ forma simples quando fizer sentido.
   notas, edições, preço/raridade manuais); respeita lápides e mudanças feitas
   depois (userUpdatedAt local mais novo). Reproduzido e validado no emulador
   (scratchpad e2e21: a versão antiga perde 5 de 5 marcas; a nova, nenhuma).
-  NÃO apagar o projeto Supabase nem o keep-alive antes de o usuário confirmar
-  a coleção recuperada.
-- **Backend anterior (fase 2)**: Supabase (Postgres). Escolhido em vez de Firebase por
+  O usuário confirmou a coleção recuperada (17/12/2026) e o Supabase foi
+  REMOVIDO do app: código, card de recuperação, `supabase/schema.sql`,
+  dependência, secrets no deploy e o workflow de keep-alive (desativado e
+  apagado). O projeto Supabase pode ficar pausado lá como cópia antiga.
+- **Backend anterior (fase 2, aposentado)**: Supabase (Postgres). Escolhido em vez de Firebase por
   ser SQL, mais fácil de entender e consultar; uso pessoal, conflitos de sync
   são raros. As chaves ficam em `.env` localmente e em *secrets* do GitHub
   Actions para o build do Pages (`VITE_SUPABASE_URL`,
@@ -205,8 +207,8 @@ forma simples quando fizer sentido.
 
 ## Estado atual
 
-- Branch de trabalho: `claude/sleepy-albattani-3pi081`; a `main` espelha
-  ela quando o usuário pede para "subir". Cada push em qualquer uma das duas
+- Branch de trabalho: a da sessão atual (dez/2026: `claude/beautiful-darwin-kou859`;
+  antes `claude/sleepy-albattani-3pi081`); a `main` recebe o código dela. Cada push em qualquer uma das duas
   publica o app automaticamente no GitHub Pages (1 a 2 minutos).
 - Fase 1 pronta e testada no navegador (Playwright): seed, marcar "tenho",
   formulário da cópia, biblioteca com totais, cotação, exportar/importar
@@ -218,29 +220,15 @@ forma simples quando fizer sentido.
 - A prévia publicada como Artifact (build com `VITE_STATIC_DEMO=1`) não tem
   acesso à internet: a busca de artistas mostra um aviso nela. Só funciona
   no app publicado de verdade (fase 4).
-- O plano gratuito do Supabase pausa projetos sem atividade por 7 dias.
-  Uma leitura vazia com a chave anon (GET em `settings`) rodou todo dia com
-  HTTP 200 e MESMO ASSIM o projeto foi pausado (set/2026): leitura não conta
-  como atividade. Depois, um UPDATE da mesma linha 2x por dia (via RPC) rodou
-  uma semana e MESMO ASSIM veio novo aviso (out/2026). A documentação só diz
-  "alguns pedidos ao banco por dia". Agora `.github/workflows/keepalive-supabase.yml`
-  roda A CADA HORA e faz 3 pedidos: `POST /rest/v1/rpc/keepalive` (função
-  `security definer` em `supabase/schema.sql` que INSERE uma linha em
-  `keepalive_log`, mantendo as últimas 500), um GET nessa tabela (anon pode
-  ler) e uma chamada de auth, com a chave anon do secret. Se vier aviso de
-  novo, o próximo passo é abrir o painel (conta como atividade) e considerar
-  o plano Pro.
-  Se o projeto for recriado/restaurado, a função precisa existir: colar o
-  `schema.sql` inteiro (é idempotente) no SQL Editor. Agendamentos (cron) e
-  "Run workflow" só funcionam para workflows que estão na `main`, por isso a
-  `main` é espelhada. O GitHub desliga crons de repositórios sem commits por
-  60 dias: se isso acontecer, basta reativar na aba Actions.
-- Nuvem ativa: esquema aplicado, "Confirm email" desligado, cadastro aberto.
-  Para recriar em outro projeto: rodar `supabase/schema.sql` no SQL Editor,
-  desligar "Confirm email", pôr a URL do app em Site URL e colocar a chave
-  anon no secret `VITE_SUPABASE_ANON_KEY` (e, se quiser, a Project URL em
-  `VITE_SUPABASE_URL`). Sem as chaves o app funciona normalmente, só sem o
-  card de login. Nunca guardar a senha do banco no repositório ou no chat.
+- Supabase aposentado (dez/2026): o plano grátis pausava o projeto mesmo com
+  robô de keep-alive (leitura, depois UPDATE 2x/dia, depois INSERT de hora
+  em hora: o GitHub só rodava o cron 1 a 3 vezes por dia e desligou o
+  agendamento após 60 dias sem commit). Nuvem atual: Firebase (ver acima).
+  Para recriar a nuvem em outro projeto Firebase: criar projeto, ativar
+  Authentication > E-mail/senha, criar o Firestore (southamerica-east1, modo
+  produção), colar `firestore.rules` em Regras, registrar um app da Web e pôr
+  a config em `src/lib/firebaseConfig.ts`, e adicionar `macacolino.github.io`
+  nos domínios autorizados.
 - Banco Dexie na versão 4 (v4: `uid`, `dirty`, tabela `tombstones`).
 - Acesso de rede a MusicBrainz, Discogs e iTunes confirmado com `curl`
   (HTTP 200). O Chromium do ambiente de testes NÃO tem saída para internet,
@@ -278,12 +266,13 @@ forma simples quando fizer sentido.
   `DiscogsMasterPicker.tsx` — busca de páginas do Discogs para corrigir ou
   adicionar álbum; `ScrollManager.tsx` — tela nova abre no topo, "voltar"
   restaura a rolagem (espera a lista carregar).
-- `src/lib/cloud.ts` — interface `CloudProvider` + implementação Supabase
-  (e `setCloudProvider` para os testes). `src/lib/sync.ts` — motor de
+- `src/lib/cloud.ts` — interface `CloudProvider` e escolha da nuvem;
+  `cloudFirebase.ts` — implementação Firebase (`setCloudProvider` para os
+  testes). `src/lib/sync.ts` — motor de
   sincronização (push/pull, estado para a UI, `startSync`, `scheduleSync`).
   `components/AccountCard.tsx` — login/cadastro/sair/sincronizar agora nas
-  Configurações. `supabase/schema.sql` — tabelas, trigger de `synced_at` e
-  RLS por usuário.
+  Configurações. `firestore.rules` — regras do Firestore (cada usuário só
+  acessa `users/{uid}`).
 - Build de teste com `VITE_TEST_HOOKS=1` expõe `window.__vinil`
   (`setCloudProvider`, `syncNow`, `db`) para o Playwright.
 - `src/lib/discogs.ts` (fila de 25/min, 429 com Retry-After) e
